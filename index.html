@@ -88,7 +88,9 @@ button.on::before,#viewspot[aria-pressed=true]::before{background:#5dff8a!import
 details.drop{display:block;padding:0 8px;margin:8px 0 0}details.drop summary{cursor:pointer;font-weight:700;padding:11px 4px}details.drop[open]{padding-bottom:8px}
 detailslabel:has(#photo){display:none}
 .linksec input{width:100%;font:inherit;padding:9px;margin:4px 0}
-</style></head><body>
+.acct input{width:100%;font:inherit;padding:9px;margin:4px 0;box-sizing:border-box}
+</style><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Stage Lights">
+</head><body>
 <button id="view">Crowd view</button><button id="full">Full screen</button><button id="lock">Lock view</button><button id="in" aria-label="Zoom in">Zoom +</button><button id="out" aria-label="Zoom out">Zoom −</button>
 <button id="only">Controls only (full screen)</button><button id="send">This phone controls</button><button id="show">This phone is the screen</button><p id="net" role="status"></p>
 <button id="exit" hidden>Exit full screen</button><canvas id="c" aria-label="3D stage lighting preview"></canvas>
@@ -292,4 +294,29 @@ if(next==='send'){live={set:async v=>{const r=await fetch(url,{method:'PUT',body
 else{$('net').textContent='Screen: waiting for the controller.';source=new EventSource(url);source.addEventListener('put',e=>{try{const d=JSON.parse(e.data).data;if(!d||!d.json)return;apply(JSON.parse(d.json));$('net').textContent='Screen: live.'}catch(x){$('net').textContent='Could not read the setup.'}});source.addEventListener('cancel',()=>$('net').textContent='Firebase refused. Check the rules.');source.onerror=()=>$('net').textContent='Connection problem. Check the link and internet.'}return true};
 $('send').onclick=()=>{if(!join('send'))setTimeout(()=>$('send').classList.remove('on'))};$('show').onclick=()=>{if(!join('show'))setTimeout(()=>$('show').classList.remove('on'))};
 copyL.onclick=async()=>{if(!address())return;const l=location.origin+location.pathname+'#'+new URLSearchParams({db:dbIn.value.trim(),room:roomIn.value.trim()});try{await navigator.clipboard.writeText(l);$('net').textContent='Link copied. Send it to the second phone.'}catch(e){$('net').textContent=l}};
+const KEY='AIzaSyBzpzxrO2-8RioIyWadRhgrYrDm5T4wIno',DB='https://stage-lights-default-rtdb.asia-southeast1.firebasedatabase.app';
+if(!dbIn.value)dbIn.value=DB;
+const acct=document.createElement('details');acct.className='sec drop acct';
+acct.innerHTML='<summary>Account: not logged in</summary><div id="aform"><input id="em" type="email" placeholder="Email" aria-label="Email" autocomplete="username"><input id="pw" type="password" placeholder="Password (6 or more characters)" aria-label="Password" autocomplete="current-password"><button id="lin">Log in</button><button id="sup">Sign up</button><button id="fpw">Forgot password</button></div><button id="lout" hidden>Log out</button><p id="amsg" role="status"></p>';
+$('net').after(acct);
+const note=t=>$('amsg').textContent=t;
+let user=null,tok='',exp=0;
+try{user=JSON.parse(get('auth')||'null')}catch(e){}
+const call=async(url,body,form)=>{const r=await fetch(url+'?key='+KEY,{method:'POST',headers:{'Content-Type':form?'application/x-www-form-urlencoded':'application/json'},body:form?new URLSearchParams(body).toString():JSON.stringify(body)}),j=await r.json();if(!r.ok)throw new Error(j.error&&j.error.message||'failed');return j};
+const ID='https://identitytoolkit.googleapis.com/v1/accounts:';
+const why=e=>{const m=e.message;return m.startsWith('EMAIL_EXISTS')?'This email already has an account. Tap Log in.':m.startsWith('INVALID_LOGIN')||m.startsWith('INVALID_PASSWORD')||m.startsWith('EMAIL_NOT_FOUND')?'Wrong email or password.':m.startsWith('WEAK_PASSWORD')?'Password needs 6 or more characters.':m.startsWith('INVALID_EMAIL')?'Check the email address.':m.startsWith('TOO_MANY')?'Too many tries. Wait and try again.':'Could not connect ('+m+').'};
+const token=async()=>{if(tok&&Date.now()<exp)return tok;const j=await call('https://securetoken.googleapis.com/v1/token',{grant_type:'refresh_token',refresh_token:user.r},true);tok=j.id_token;exp=Date.now()+3000e3;return tok};
+const where=async()=>DB+'/users/'+user.u+'/presets.json?auth='+await token();
+const upload=async()=>{if(!user)return;put('pending','1');try{const r=await fetch(await where(),{method:'PUT',body:JSON.stringify({json:JSON.stringify(presets)})});if(!r.ok)throw new Error(r.status);put('pending','');say('Saved to your account.')}catch(e){say('Saved on this phone. It will upload when you are online.')}};
+const local=()=>put('presets',JSON.stringify(presets));
+const pull=async merge=>{const r=await fetch(await where(),{cache:'no-store'});if(!r.ok)throw new Error('rules '+r.status);const d=await r.json();if(d&&d.json){const k=JSON.parse(d.json);presets=merge?[...k,...presets.filter(x=>!k.some(y=>y.n===x.n))]:k;local();scenes()}if(!d||merge)await upload()};
+const show=()=>{$('aform').hidden=!!user;$('lout').hidden=!user;acct.querySelector('summary').textContent=user?'Account: '+user.e:'Account: not logged in'};
+const sync2=async()=>{if(!user)return;try{if(get('pending'))await upload();else await pull(false);note('Your setups are up to date.')}catch(e){note('Offline or blocked. Using setups on this phone.')}};
+const enter=async how=>{const email=$('em').value.trim(),password=$('pw').value;if(!email||!password)return note('Type your email and password.');note('Please wait…');try{const j=await call(ID+how,{email,password,returnSecureToken:true});put('guest',JSON.stringify(presets));user={u:j.localId,r:j.refreshToken,e:j.email};tok=j.idToken;exp=Date.now()+3000e3;put('auth',JSON.stringify(user));put('pending','');$('pw').value='';show()}catch(e){return note(why(e))}try{await pull(true);note('Logged in. Your setups are saved to this account.')}catch(e){note('Logged in, but saving failed. Check the database rules.')}};
+$('lin').onclick=()=>enter('signInWithPassword');$('sup').onclick=()=>enter('signUp');
+$('fpw').onclick=async()=>{const email=$('em').value.trim();if(!email)return note('Type your email first.');try{await call(ID+'sendOobCode',{requestType:'PASSWORD_RESET',email});note('If that account exists, a reset email has been sent. Check spam too.')}catch(e){note(why(e))}};
+$('lout').onclick=async()=>{if(get('pending')){await upload();if(get('pending'))return note('Some setups have not uploaded. Connect to the internet, then log out.')}user=null;tok='';put('auth','');try{const g=JSON.parse(get('guest')||'null');if(g){presets=g;local();scenes()}}catch(e){}show();note('Logged out.')};
+for(const id of['save','del'])$(id).addEventListener('click',upload);
+addEventListener('online',sync2);show();sync2();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>

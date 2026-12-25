@@ -55,7 +55,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 #c.big{position:fixed;inset:0;width:100%;height:100%;max-height:none;aspect-ratio:auto;border-radius:0;z-index:20}
 #exit{position:fixed;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:21;opacity:.85}
 #back{display:none}.desk.solo{position:fixed;inset:0;z-index:30;margin:0;border-radius:0;overflow:auto;overscroll-behavior:contain;padding:calc(10px + env(safe-area-inset-top,0px)) 8px calc(16px + env(safe-area-inset-bottom,0px))}.desk.solo #back{display:inline-block;margin-bottom:8px}
-label:has(#photo),#send,#show,#net{display:none}
+label:has(#photo){display:none}
 .desk.solo>*:not(#back):not(#mbox):not(#faders):not(#wbox):not(#wtog):not(#undo):not(#spotbtn):not(.throw){display:none!important}
 .desk.solo #faders{grid-template-columns:repeat(auto-fill,minmax(40px,1fr));grid-auto-flow:row dense;font-size:0}
 .desk.solo #faders .f{font-size:0;gap:2px}
@@ -85,10 +85,9 @@ button:active,.desk button:not(.flash):active{transform:translateY(3px);box-shad
 #spots button,.desk #spots button{--k:#3a3f49;border-radius:50px}#spots button.on,.desk #spots button.on{--k:#d68a00;color:#fff}
 #send::before,#show::before,#lock::before,#viewspot::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#000a;margin-right:6px}
 button.on::before,#viewspot[aria-pressed=true]::before{background:#5dff8a!important;box-shadow:0 0 8px #5dff8a}
-.linksec{display:none}
 details.drop{display:block;padding:0 8px;margin:8px 0 0}details.drop summary{cursor:pointer;font-weight:700;padding:11px 4px}details.drop[open]{padding-bottom:8px}
-details.linksec{display:none}
-label:has(#photo){display:none}
+detailslabel:has(#photo){display:none}
+.linksec input{width:100%;font:inherit;padding:9px;margin:4px 0}
 </style></head><body>
 <button id="view">Crowd view</button><button id="full">Full screen</button><button id="lock">Lock view</button><button id="in" aria-label="Zoom in">Zoom +</button><button id="out" aria-label="Zoom out">Zoom −</button>
 <button id="only">Controls only (full screen)</button><button id="send">This phone controls</button><button id="show">This phone is the screen</button><p id="net" role="status"></p>
@@ -202,7 +201,7 @@ const snapshot=()=>({lights:L.map(({o,...q})=>({...q})),set:lastSet,m:master});
 function setMaster(m){master=m;$('master').value=Math.round(m*100);$('mo').textContent=Math.round(m*100)+'%'}
 function apply(st){setMaster(Number.isFinite(st.m)?st.m:1);while(L.length<st.lights.length&&L.length<16)addLight();while(L.length>st.lights.length)removeLight();st.lights.slice(0,16).forEach((q,i)=>Object.assign(L[i],{type:undefined,ty:0,z:3.2,g:undefined,gn:undefined,name:undefined},q));if(st.set&&build3&&JSON.stringify(st.set)!==JSON.stringify(lastSet))build3(st.set);faders()}
 let mode='',live=null,busy=false,dirty=false,stop=null;
-async function push(){if(mode!=='send')return;dirty=true;if(busy)return;busy=true;while(dirty&&mode==='send'){dirty=false;try{await live.set({json:JSON.stringify({...snapshot(),t:Date.now()})})}catch(e){say('Could not send to the other phone.')}await new Promise(r=>setTimeout(r,400))}busy=false}
+async function push(){if(mode!=='send')return;dirty=true;if(busy)return;busy=true;while(dirty&&mode==='send'){dirty=false;try{await live.set({json:JSON.stringify({...snapshot(),t:Date.now()})})}catch(e){say('Could not send to the other phone.')}await new Promise(r=>setTimeout(r,150))}busy=false}
 const draw0=draw;draw=()=>{draw0();push();fast();keep()};
 let ready=false,kt=0;
 function keep(){if(!ready||mode==='show'||kt)return;kt=setTimeout(()=>{kt=0;if(mode==='show')return;try{const d=snapshot();d.lights.forEach(l=>l.flash=false);localStorage.setItem('current',JSON.stringify(d))}catch(e){}},300)}
@@ -274,4 +273,23 @@ let past=[],now=state(),rt=0;
 const commit=()=>{clearTimeout(rt);rt=0;const s=state();if(s!==now){past.push(now);if(past.length>30)past.shift();now=s}};
 const draw1=draw;draw=()=>{draw1();if(mode!=='show'){clearTimeout(rt);rt=setTimeout(commit,500)}};
 undoB.onclick=()=>{commit();const prev=past.pop();if(!prev)return say('Nothing to undo.');now=prev;apply(JSON.parse(prev));clearTimeout(rt);rt=0;now=state();say('Undone.')};
+
+const linkBox=$('send').closest('details');
+const dbIn=document.createElement('input'),roomIn=document.createElement('input'),copyL=document.createElement('button');
+dbIn.placeholder='Firebase database link (https://…)';dbIn.setAttribute('aria-label','Firebase database link');roomIn.placeholder='Room code';roomIn.setAttribute('aria-label','Room code');copyL.textContent='Copy link for second phone';
+$('send').before(dbIn,roomIn);linkBox.append(copyL);
+const get=k=>{try{return localStorage.getItem(k)||''}catch(e){return''}},put=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const h=new URLSearchParams(location.hash.slice(1));
+dbIn.value=h.get('db')||get('fbdb');roomIn.value=h.get('room')||get('fbroom')||Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
+if(h.get('room')){put('fbdb',dbIn.value);put('fbroom',roomIn.value);linkBox.open=true}
+let source=null;
+const address=()=>{let u;try{u=new URL(dbIn.value.trim())}catch(e){}const room=roomIn.value.trim();
+if(!u||u.protocol!=='https:'||!/\.(firebaseio\.com|firebasedatabase\.app)$/.test(u.hostname)){$('net').textContent='Paste your Firebase database link first.';return null}
+if(!/^[A-Za-z0-9_-]{8,40}$/.test(room)){$('net').textContent='Room code needs 8 or more letters or numbers.';return null}
+put('fbdb',u.origin);put('fbroom',room);return u.origin+'/rooms/'+room+'.json'};
+const join=next=>{const url=address();if(!url)return false;if(source){source.close();source=null}mode=next;document.querySelector('.desk').hidden=next==='show';
+if(next==='send'){live={set:async v=>{const r=await fetch(url,{method:'PUT',body:JSON.stringify(v)});if(!r.ok){$('net').textContent='Firebase refused. Check the rules.';throw 0}$('net').textContent='Controller: sent '+new Date().toLocaleTimeString()}};$('net').textContent='Controller: connecting…';push()}
+else{$('net').textContent='Screen: waiting for the controller.';source=new EventSource(url);source.addEventListener('put',e=>{try{const d=JSON.parse(e.data).data;if(!d||!d.json)return;apply(JSON.parse(d.json));$('net').textContent='Screen: live.'}catch(x){$('net').textContent='Could not read the setup.'}});source.addEventListener('cancel',()=>$('net').textContent='Firebase refused. Check the rules.');source.onerror=()=>$('net').textContent='Connection problem. Check the link and internet.'}return true};
+$('send').onclick=()=>{if(!join('send'))setTimeout(()=>$('send').classList.remove('on'))};$('show').onclick=()=>{if(!join('show'))setTimeout(()=>$('show').classList.remove('on'))};
+copyL.onclick=async()=>{if(!address())return;const l=location.origin+location.pathname+'#'+new URLSearchParams({db:dbIn.value.trim(),room:roomIn.value.trim()});try{await navigator.clipboard.writeText(l);$('net').textContent='Link copied. Send it to the second phone.'}catch(e){$('net').textContent=l}};
 </script></body></html>

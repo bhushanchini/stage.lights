@@ -89,6 +89,7 @@ details.drop{display:block;padding:0 8px;margin:8px 0 0}details.drop summary{cur
 detailslabel:has(#photo){display:none}
 .linksec input{width:100%;font:inherit;padding:9px;margin:4px 0}
 .acct input{width:100%;font:inherit;padding:9px;margin:4px 0;box-sizing:border-box}
+body.locked>*:not(.acct){display:none!important}body.locked .acct{margin-top:18vh;padding:8px 14px 14px}
 </style><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Stage Lights">
 </head><body>
 <button id="view">Crowd view</button><button id="full">Full screen</button><button id="lock">Lock view</button><button id="in" aria-label="Zoom in">Zoom +</button><button id="out" aria-label="Zoom out">Zoom −</button>
@@ -133,7 +134,7 @@ const lens=new T.Sprite(new T.SpriteMaterial({map:glow,blending:T.AdditiveBlendi
 const ring=new T.Mesh(new T.TorusGeometry(.28,.05,8,24),new T.MeshBasicMaterial());ring.rotation.x=Math.PI/2;ring.userData={l,aim:true};scene.add(ring);
 for(const[m,r]of[[can,.6],[ring,.8]])m.add(new T.Mesh(new T.SphereGeometry(r,8,6),new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false})));lamps.push(can);rings.push(ring);const tc=document.createElement('canvas');tc.width=256;tc.height=64;const tag=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(tc),depthTest:false}));tag.scale.set(1.6,.4,1);scene.add(tag);l.o={light,beam,can,lens,ring,tag,tc,text:null}};L.forEach(build);
 destroy=l=>{const o=l.o;scene.remove(o.light,o.light.target,o.beam,o.can,o.lens,o.ring,o.tag);o.tag.material.map.dispose();if(o.light.shadow.map)o.light.shadow.map.dispose();lamps.splice(lamps.indexOf(o.can),1);rings.splice(rings.indexOf(o.ring),1)};
-draw=()=>{const w=$('c').clientWidth,h=$('c').clientHeight;R.setSize(w,h,false);cam.aspect=w/h;
+draw=()=>{const w=$('c').clientWidth,h=$('c').clientHeight;const pr=R.getPixelRatio();if($('c').width!==Math.floor(w*pr)||$('c').height!==Math.floor(h*pr))R.setSize(w,h,false);cam.aspect=w/h;
 const dist=crowd?17:18;cam.zoom=zoom;const ty=crowd?3:2.8,up=Math.max(-.08,Math.min(1.35,(crowd?-.06:.29)+pitch));cam.position.set(Math.sin(yaw)*Math.cos(up)*dist,ty+Math.sin(up)*dist,Math.cos(yaw)*Math.cos(up)*dist);audience.visible=crowd;cam.lookAt(0,crowd?3:2.8,-1);cam.updateProjectionMatrix();audience.visible=crowd;
 for(const l of L){const o=l.o,a=view?(L[+$('ts').value||0]===l?1:.03):l.flash?1:l.v/100*master,p=pos(l),t=new T.Vector3(l.tx,l.ty||0,l.tz),d=t.clone().sub(p),len=d.length();d.normalize();const ang=.05+l.s/110*.45;
 o.light.position.copy(p);o.light.target.position.copy(t);o.light.color.set(l.c);o.light.intensity=a*1.8;o.light.angle=ang;
@@ -203,7 +204,7 @@ const snapshot=()=>({lights:L.map(({o,...q})=>({...q})),set:lastSet,m:master});
 function setMaster(m){master=m;$('master').value=Math.round(m*100);$('mo').textContent=Math.round(m*100)+'%'}
 function apply(st){setMaster(Number.isFinite(st.m)?st.m:1);while(L.length<st.lights.length&&L.length<16)addLight();while(L.length>st.lights.length)removeLight();st.lights.slice(0,16).forEach((q,i)=>Object.assign(L[i],{type:undefined,ty:0,z:3.2,g:undefined,gn:undefined,name:undefined},q));if(st.set&&build3&&JSON.stringify(st.set)!==JSON.stringify(lastSet))build3(st.set);faders()}
 let mode='',live=null,busy=false,dirty=false,stop=null;
-async function push(){if(mode!=='send')return;dirty=true;if(busy)return;busy=true;while(dirty&&mode==='send'){dirty=false;try{await live.set({json:JSON.stringify({...snapshot(),t:Date.now()})})}catch(e){say('Could not send to the other phone.')}await new Promise(r=>setTimeout(r,150))}busy=false}
+async function push(){if(mode!=='send')return;dirty=true;if(busy)return;busy=true;while(dirty&&mode==='send'){dirty=false;try{await live.set({json:JSON.stringify({...snapshot(),t:Date.now()})})}catch(e){say('Could not send to the other phone.')}await new Promise(r=>setTimeout(r,60))}busy=false}
 const draw0=draw;draw=()=>{draw0();push();fast();keep()};
 let ready=false,kt=0;
 function keep(){if(!ready||mode==='show'||kt)return;kt=setTimeout(()=>{kt=0;if(mode==='show')return;try{const d=snapshot();d.lights.forEach(l=>l.flash=false);localStorage.setItem('current',JSON.stringify(d))}catch(e){}},300)}
@@ -291,7 +292,7 @@ if(!/^[A-Za-z0-9_-]{8,40}$/.test(room)){$('net').textContent='Room code needs 8 
 put('fbdb',u.origin);put('fbroom',room);return u.origin+'/rooms/'+room+'.json'};
 const join=next=>{const url=address();if(!url)return false;if(source){source.close();source=null}mode=next;document.querySelector('.desk').hidden=next==='show';
 if(next==='send'){live={set:async v=>{const r=await fetch(url,{method:'PUT',body:JSON.stringify(v)});if(!r.ok){$('net').textContent='Firebase refused. Check the rules.';throw 0}$('net').textContent='Controller: sent '+new Date().toLocaleTimeString()}};$('net').textContent='Controller: connecting…';push()}
-else{$('net').textContent='Screen: waiting for the controller.';source=new EventSource(url);source.addEventListener('put',e=>{try{const d=JSON.parse(e.data).data;if(!d||!d.json)return;apply(JSON.parse(d.json));$('net').textContent='Screen: live.'}catch(x){$('net').textContent='Could not read the setup.'}});source.addEventListener('cancel',()=>$('net').textContent='Firebase refused. Check the rules.');source.onerror=()=>$('net').textContent='Connection problem. Check the link and internet.'}return true};
+else{$('net').textContent='Screen: waiting for the controller.';source=new EventSource(url);source.addEventListener('put',e=>{try{const d=JSON.parse(e.data).data;if(!d||!d.json)return;take(JSON.parse(d.json),'Screen: connected by internet.')}catch(x){$('net').textContent='Could not read the setup.'}});source.addEventListener('cancel',()=>$('net').textContent='Firebase refused. Check the rules.');source.onerror=()=>$('net').textContent='Connection problem. Check the link and internet.'}return true};
 $('send').onclick=()=>{if(!join('send'))setTimeout(()=>$('send').classList.remove('on'))};$('show').onclick=()=>{if(!join('show'))setTimeout(()=>$('show').classList.remove('on'))};
 copyL.onclick=async()=>{if(!address())return;const l=location.origin+location.pathname+'#'+new URLSearchParams({db:dbIn.value.trim(),room:roomIn.value.trim()});try{await navigator.clipboard.writeText(l);$('net').textContent='Link copied. Send it to the second phone.'}catch(e){$('net').textContent=l}};
 const KEY='AIzaSyBzpzxrO2-8RioIyWadRhgrYrDm5T4wIno',DB='https://stage-lights-default-rtdb.asia-southeast1.firebasedatabase.app';
@@ -310,7 +311,7 @@ const where=async()=>DB+'/users/'+user.u+'/presets.json?auth='+await token();
 const upload=async()=>{if(!user)return;put('pending','1');try{const r=await fetch(await where(),{method:'PUT',body:JSON.stringify({json:JSON.stringify(presets)})});if(!r.ok)throw new Error(r.status);put('pending','');say('Saved to your account.')}catch(e){say('Saved on this phone. It will upload when you are online.')}};
 const local=()=>put('presets',JSON.stringify(presets));
 const pull=async merge=>{const r=await fetch(await where(),{cache:'no-store'});if(!r.ok)throw new Error('rules '+r.status);const d=await r.json();if(d&&d.json){const k=JSON.parse(d.json);presets=merge?[...k,...presets.filter(x=>!k.some(y=>y.n===x.n))]:k;local();scenes()}if(!d||merge)await upload()};
-const show=()=>{$('aform').hidden=!!user;$('lout').hidden=!user;acct.querySelector('summary').textContent=user?'Account: '+user.e:'Account: not logged in'};
+const show=()=>{$('aform').hidden=!!user;document.body.classList.toggle('locked',!user);if(!user)acct.open=true;else requestAnimationFrame(()=>draw());$('lout').hidden=!user;acct.querySelector('summary').textContent=user?'Account: '+user.e:'Account: not logged in'};
 const sync2=async()=>{if(!user)return;try{if(get('pending'))await upload();else await pull(false);note('Your setups are up to date.')}catch(e){note('Offline or blocked. Using setups on this phone.')}};
 const enter=async how=>{const email=$('em').value.trim(),password=$('pw').value;if(!email||!password)return note('Type your email and password.');note('Please wait…');try{const j=await call(ID+how,{email,password,returnSecureToken:true});put('guest',JSON.stringify(presets));user={u:j.localId,r:j.refreshToken,e:j.email};tok=j.idToken;exp=Date.now()+3000e3;put('auth',JSON.stringify(user));put('pending','');$('pw').value='';show()}catch(e){return note(why(e))}try{await pull(true);note('Logged in. Your setups are saved to this account.')}catch(e){note('Logged in, but saving failed. Check the database rules.')}};
 $('lin').onclick=()=>enter('signInWithPassword');$('sup').onclick=()=>enter('signUp');
@@ -318,5 +319,20 @@ $('fpw').onclick=async()=>{const email=$('em').value.trim();if(!email)return not
 $('lout').onclick=async()=>{if(get('pending')){await upload();if(get('pending'))return note('Some setups have not uploaded. Connect to the internet, then log out.')}user=null;tok='';put('auth','');try{const g=JSON.parse(get('guest')||'null');if(g){presets=g;local();scenes()}}catch(e){}show();note('Logged out.')};
 for(const id of['save','del'])$(id).addEventListener('click',upload);
 addEventListener('online',sync2);show();sync2();
+let frame=0,waiting=null,pc=null,dc=null,sig=null,dt=0;
+function take(st,msg){if(mode!=='show'||!st||!Array.isArray(st.lights)||(st.t||0)<newest)return;newest=st.t||0;waiting=st;$('net').textContent=msg;if(frame)return;
+frame=requestAnimationFrame(()=>{frame=0;const q=waiting;if(q.lights.length===L.length&&q.lights.every((l,i)=>l.type===L[i].type)){q.lights.forEach((l,i)=>Object.assign(L[i],{flash:false},l));master=Number.isFinite(q.m)?q.m:1;draw()}else apply(q)})}
+const draw2=draw;draw=()=>{draw2();if(mode!=='send'||dt)return;dt=setTimeout(()=>{dt=0;if(dc&&dc.readyState==='open'){const{lights,m}=snapshot();try{dc.send(JSON.stringify({lights,m,t:Date.now()}))}catch(e){}}},30)};
+const stopRtc=()=>{if(sig)sig.close();if(pc)pc.close();sig=pc=dc=null};
+const gathered=p=>new Promise(ok=>{if(p.iceGatheringState==='complete')return ok();p.addEventListener('icegatheringstatechange',()=>{if(p.iceGatheringState==='complete')ok()});setTimeout(ok,2500)});
+const peer=()=>new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+const listen=(url,key,fn)=>{sig=new EventSource(url+'.json');const on=e=>{const{path,data}=JSON.parse(e.data);const v=path==='/'?data&&data[key]:path==='/'+key?data:null;if(v)fn(v)};sig.addEventListener('put',on);sig.addEventListener('patch',on)};
+async function direct(role){stopRtc();newest=0;if(!window.RTCPeerConnection)return;const url=address().replace(/\.json$/,'_rtc');const save=(k,v)=>fetch(url+'/'+k+'.json',{method:'PUT',body:JSON.stringify(v)});
+try{if(role==='show'){const id=String(Date.now()),p=pc=peer();dc=p.createDataChannel('lights',{ordered:false,maxRetransmits:0});dc.onmessage=e=>take(JSON.parse(e.data),'Screen: DIRECT link, fastest.');dc.onclose=()=>{if(mode==='show')$('net').textContent='Direct link lost. Tap This phone is the screen again.'};
+await p.setLocalDescription(await p.createOffer());await gathered(p);await save('offer',{id,sdp:p.localDescription.sdp});
+listen(url,'answer',async a=>{if(a.id===id&&p.signalingState==='have-local-offer')await p.setRemoteDescription({type:'answer',sdp:a.sdp})})}
+else{let last='';listen(url,'offer',async o=>{if(o.id===last)return;last=o.id;if(pc)pc.close();const p=pc=peer();p.ondatachannel=e=>{dc=e.channel;const ready=()=>{$('net').textContent='Controller: DIRECT link, fastest.';draw()};dc.onopen=ready;if(dc.readyState==='open')ready()};
+await p.setRemoteDescription({type:'offer',sdp:o.sdp});await p.setLocalDescription(await p.createAnswer());await gathered(p);await save('answer',{id:o.id,sdp:p.localDescription.sdp})})}}catch(e){$('net').textContent='Direct link failed. Using the internet link.'}}
+for(const id of['send','show']){const old=$(id).onclick;$(id).onclick=()=>{old();if(mode===id&&address())direct(id)}}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>

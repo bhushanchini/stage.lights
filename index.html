@@ -334,5 +334,7 @@ listen(url,'answer',async a=>{if(a.id===id&&p.signalingState==='have-local-offer
 else{let last='';listen(url,'offer',async o=>{if(o.id===last)return;last=o.id;if(pc)pc.close();const p=pc=peer();p.ondatachannel=e=>{dc=e.channel;const ready=()=>{$('net').textContent='Controller: DIRECT link, fastest.';draw()};dc.onopen=ready;if(dc.readyState==='open')ready()};
 await p.setRemoteDescription({type:'offer',sdp:o.sdp});await p.setLocalDescription(await p.createAnswer());await gathered(p);await save('answer',{id:o.id,sdp:p.localDescription.sdp})})}}catch(e){$('net').textContent='Direct link failed. Using the internet link.'}}
 for(const id of['send','show']){const old=$(id).onclick;$(id).onclick=()=>{old();if(mode===id&&address())direct(id)}}
+const ds=document.createElement('p');ds.setAttribute('role','status');ds.style.fontWeight='700';$('net').after(ds);
+setInterval(()=>{const t=!mode?'':dc&&dc.readyState==='open'?'🟢 DIRECT link connected':!pc?'🟡 Direct link: waiting for the other phone':pc.connectionState==='failed'||pc.connectionState==='disconnected'?'🔴 Direct link failed. Using internet link.':'🟡 Direct link: '+(pc.signalingState==='have-local-offer'?'waiting for the controller phone':'connecting…');if(ds.textContent!==t)ds.textContent=t},500);
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>

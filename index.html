@@ -311,7 +311,7 @@ const where=async()=>DB+'/users/'+user.u+'/presets.json?auth='+await token();
 const upload=async()=>{if(!user)return;put('pending','1');try{const r=await fetch(await where(),{method:'PUT',body:JSON.stringify({json:JSON.stringify(presets)})});if(!r.ok)throw new Error(r.status);put('pending','');say('Saved to your account.')}catch(e){say('Saved on this phone. It will upload when you are online.')}};
 const local=()=>put('presets',JSON.stringify(presets));
 const pull=async merge=>{const r=await fetch(await where(),{cache:'no-store'});if(!r.ok)throw new Error('rules '+r.status);const d=await r.json();if(d&&d.json){const k=JSON.parse(d.json);presets=merge?[...k,...presets.filter(x=>!k.some(y=>y.n===x.n))]:k;local();scenes()}if(!d||merge)await upload()};
-const show=()=>{$('aform').hidden=!!user;document.body.classList.toggle('locked',!user);if(!user)acct.open=true;else requestAnimationFrame(()=>draw());$('lout').hidden=!user;acct.querySelector('summary').textContent=user?'Account: '+user.e:'Account: not logged in'};
+const show=()=>{if(window.afterAuth)setTimeout(window.afterAuth);$('aform').hidden=!!user;document.body.classList.toggle('locked',!user);if(!user)acct.open=true;else requestAnimationFrame(()=>draw());$('lout').hidden=!user;acct.querySelector('summary').textContent=user?'Account: '+user.e:'Account: not logged in'};
 const sync2=async()=>{if(!user)return;try{if(get('pending'))await upload();else await pull(false);note('Your setups are up to date.')}catch(e){note('Offline or blocked. Using setups on this phone.')}};
 const enter=async how=>{const email=$('em').value.trim(),password=$('pw').value;if(!email||!password)return note('Type your email and password.');note('Please wait…');try{const j=await call(ID+how,{email,password,returnSecureToken:true});put('guest',JSON.stringify(presets));user={u:j.localId,r:j.refreshToken,e:j.email};tok=j.idToken;exp=Date.now()+3000e3;put('auth',JSON.stringify(user));put('pending','');$('pw').value='';show()}catch(e){return note(why(e))}try{await pull(true);note('Logged in. Your setups are saved to this account.')}catch(e){note('Logged in, but saving failed. Check the database rules.')}};
 $('lin').onclick=()=>enter('signInWithPassword');$('sup').onclick=()=>enter('signUp');
@@ -336,5 +336,13 @@ await p.setRemoteDescription({type:'offer',sdp:o.sdp});await p.setLocalDescripti
 for(const id of['send','show']){const old=$(id).onclick;$(id).onclick=()=>{old();if(mode===id&&address())direct(id)}}
 const ds=document.createElement('p');ds.setAttribute('role','status');ds.style.fontWeight='700';$('net').after(ds);
 setInterval(()=>{const t=!mode?'':dc&&dc.readyState==='open'?'🟢 DIRECT link connected':!pc?'🟡 Direct link: waiting for the other phone':pc.connectionState==='failed'||pc.connectionState==='disconnected'?'🔴 Direct link failed. Using internet link.':'🟡 Direct link: '+(pc.signalingState==='have-local-offer'?'waiting for the controller phone':'connecting…');if(ds.textContent!==t)ds.textContent=t},500);
+const dev=document.createElement('div');dev.className='sec';dev.innerHTML='<h3>This device is</h3>';
+$('net').before(dev);dev.append($('send'),$('show'));$('send').textContent='Controller';$('show').textContent='Screen';linkBox.style.display='none';
+let linked='';
+window.afterAuth=()=>{if(!user){if(!linked)return;linked='';if(source){source.close();source=null}stopRtc();mode='';live=null;put('role','');document.querySelector('.desk').hidden=false;$('net').textContent='';for(const id of['send','show'])$(id).classList.remove('on');return}
+if(linked===user.u)return;linked=user.u;dbIn.value=DB;roomIn.value='u'+user.u;const r=get('role');if(r==='send'||r==='show')$(r).click();else $('net').textContent='Choose Controller or Screen.'};
+for(const id of['send','show'])$(id).addEventListener('click',()=>put('role',id));
+setInterval(()=>{if(user&&mode==='show'&&navigator.onLine&&!(dc&&dc.readyState==='open'))direct('show')},12000);
+window.afterAuth();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
